@@ -2048,5 +2048,478 @@ class TestHelpAndFeedback(unittest.TestCase):
         self.assertIn("2687386380@qq.com", head)
 
 
+# --------------------------------------------------------------------------
+# public snapshot for the GitHub Pages read-only build
+# --------------------------------------------------------------------------
+
+SNAPSHOT_SCRIPT = ROOT / "scripts" / "export_snapshot.py"
+SNAPSHOT_FILE = STATIC_DIR / "data" / "snapshot.json"
+WORKFLOW_FILE = ROOT / ".github" / "workflows" / "deploy-pages.yml"
+AUDIT_FILE = ROOT / "docs" / "COMPETITIVE_AUDIT.md"
+
+
+def load_snapshot_module():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("export_snapshot", SNAPSHOT_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def js_function_body(js: str, name: str) -> str:
+    start = js.index("function " + name + "(")
+    return js[start:js.index("\n}\n", start)]
+
+
+class TestSnapshotPrivacy(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.module = load_snapshot_module()
+        cls.snapshot = cls.module.build_snapshot()
+
+    def test_export_script_never_reaches_sqlite(self):
+        source = SNAPSHOT_SCRIPT.read_text(encoding="utf-8")
+        banned = re.compile(r"^\s*(?:import|from)\s+(sqlite3|radar_db)\b", re.M)
+        self.assertIsNone(banned.search(source), "the exporter must not import the database layer")
+        self.assertNotIn("sqlite3", vars(self.module))
+        self.assertNotIn("RadarDB", vars(self.module))
+
+    def test_snapshot_carries_the_public_catalogue(self):
+        snap = self.snapshot
+        self.assertEqual(len(snap["schools"]), 17)
+        self.assertEqual(sum(len(s["programs"]) for s in snap["schools"]), 38)
+        self.assertEqual([axis["id"] for axis in snap["fit"]["axes"]], fit.FIT_AXIS_IDS)
+        self.assertEqual(set(snap["fit"]["axes_by_school"]), {s["id"] for s in data.SCHOOLS})
+        self.assertTrue(snap["example_scholars"])
+        self.assertTrue(snap["verify_link_templates"])
+        self.assertTrue(snap["feedback"])
+        self.assertTrue(snap["quick_presets"])
+        self.assertTrue(snap["prep_checklist"])
+        # counts of private rows must never be published
+        self.assertNotIn("stats", snap)
+
+    def test_snapshot_has_no_private_key_or_marker_anywhere(self):
+        private_keys = self.module.PRIVATE_KEYS
+        markers = self.module.PRIVATE_MARKERS
+
+        def walk(node, path="$"):
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    self.assertNotIn(key, private_keys, f"private key at {path}.{key}")
+                    walk(value, f"{path}.{key}")
+            elif isinstance(node, list):
+                for index, value in enumerate(node):
+                    walk(value, f"{path}[{index}]")
+            elif isinstance(node, str):
+                for marker in markers:
+                    self.assertNotIn(marker, node, f"private marker at {path}")
+
+        walk(self.snapshot)
+
+    def test_export_refuses_a_payload_that_carries_private_data(self):
+        with self.assertRaises(SystemExit):
+            self.module.assert_public({"targets": [{"display_name": "x"}]})
+        with self.assertRaises(SystemExit):
+            self.module.assert_public({"schools": [{"programs": [{"review_note": "secret"}]}]})
+        with self.assertRaises(SystemExit):
+            self.module.assert_public({"hint": "see paper_notes for details"})
+
+    def test_private_rows_never_reach_the_exported_file(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        db = RadarDB(Path(tmp.name) / "private.sqlite3")
+        target = db.add_target(
+            {
+                "id": "https://openalex.org/A999",
+                "display_name": "Secret Advisor",
+                "institution": "Nowhere University",
+                "openalex_url": "https://openalex.org/A999",
+                "works_count": 1,
+                "cited_by_count": 2,
+                "h_index": 3,
+            },
+            priority="S",
+            status="emailed",
+        )
+        db.update_target(
+            target["id"],
+            {
+                "review_note": "PRIVATE-REVIEW-NOTE",
+                "review_source_url": "https://example.com/private-review",
+            },
+        )
+        db.upsert_paper_note(
+            target["id"],
+            "paper-1",
+            paper_title="PRIVATE-PAPER-TITLE",
+            paper_url="https://example.com/paper",
+            note="PRIVATE-PAPER-NOTE",
+        )
+        db.add_reading(
+            {
+                "key": "reading-1",
+                "title": "PRIVATE-READING-TITLE",
+                "authors": ["Someone"],
+                "year": "2026",
+                "venue": "Venue",
+                "url": "https://example.com/reading",
+                "source": "arxiv",
+            },
+            note="PRIVATE-READING-NOTE",
+        )
+        db.add_program_bookmark("stanford-ms-cs", note="PRIVATE-BOOKMARK-NOTE")
+
+        output = Path(tmp.name) / "snapshot.json"
+        self.module.export(output)
+        text = output.read_text(encoding="utf-8")
+        for secret in (
+            "PRIVATE-REVIEW-NOTE",
+            "PRIVATE-PAPER-TITLE",
+            "PRIVATE-PAPER-NOTE",
+            "PRIVATE-READING-TITLE",
+            "PRIVATE-READING-NOTE",
+            "PRIVATE-BOOKMARK-NOTE",
+            "Secret Advisor",
+            "private-review",
+        ):
+            self.assertNotIn(secret, text)
+
+    def test_export_is_deterministic(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        first = Path(tmp.name) / "a.json"
+        second = Path(tmp.name) / "b.json"
+        self.module.export(first)
+        self.module.export(second)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+
+    def test_committed_snapshot_matches_a_fresh_export(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        output = Path(tmp.name) / "snapshot.json"
+        self.module.export(output)
+        self.assertEqual(
+            output.read_text(encoding="utf-8"),
+            SNAPSHOT_FILE.read_text(encoding="utf-8"),
+            "static/data/snapshot.json is stale: run python scripts/export_snapshot.py",
+        )
+
+    def test_new_files_carry_no_hardcoded_user_paths(self):
+        for path in (SNAPSHOT_SCRIPT, WORKFLOW_FILE, AUDIT_FILE, SNAPSHOT_FILE):
+            text = path.read_text(encoding="utf-8")
+            for banned in ("C:\\Users", "C:/Users", "/Users/", "C:\\msys64"):
+                self.assertNotIn(banned, text, f"{path.name} contains {banned}")
+
+
+class TestStaticFrontendFallback(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = read_static("index.html")
+        cls.js = read_static("app.js")
+
+    def test_bootstrap_is_probed_before_the_snapshot(self):
+        body = js_function_body(self.js, "loadBootstrap")
+        self.assertIn("api('/api/bootstrap')", body)
+        self.assertIn("./data/snapshot.json", body)
+        self.assertLess(body.index("/api/bootstrap"), body.index("snapshot.json"))
+
+    def test_the_fallback_path_is_relative_so_it_survives_a_sub_path(self):
+        body = js_function_body(self.js, "loadBootstrap")
+        self.assertIn("'./data/snapshot.json'", body)
+        self.assertNotIn("'/data/snapshot.json'", body)
+
+    def test_static_mode_is_announced_by_a_banner(self):
+        self.assertIn('id="mode-banner"', self.html)
+        self.assertIn('data-i18n="mode_static_title"', self.html)
+        self.assertIn("function applyMode", self.js)
+        body = js_function_body(self.js, "applyMode")
+        self.assertIn("banner.hidden = !isStatic()", body)
+
+    def test_every_backend_call_is_guarded(self):
+        for name in (
+            "loadProfile",
+            "loadArxiv",
+            "loadTargets",
+            "loadReading",
+            "loadBookmarks",
+            "toggleProgramBookmark",
+            "restoreBackupFromFile",
+        ):
+            with self.subTest(function=name):
+                self.assertIn("isStatic()", js_function_body(self.js, name))
+
+    def test_the_offline_hint_names_the_local_command(self):
+        hint = i18n_value(self.js, "static_live_hint")
+        self.assertIn("python server.py", hint)
+        self.assertIn("OpenAlex", hint)
+        self.assertIn("只读", hint)
+
+    def test_personal_lists_fall_back_to_local_storage(self):
+        for key in ("radar-program-bookmarks", "radar-compare-programs", "radar-prep-checklist"):
+            self.assertIn(key, self.js)
+        self.assertIn("writeStore(PREP_STORE_KEY", self.js)
+        self.assertIn("writeStore(COMPARE_STORE_KEY", self.js)
+        self.assertIn("writeStore(BOOKMARK_STORE_KEY", self.js)
+
+    def test_the_core_features_stay_mode_independent(self):
+        for name in (
+            "renderSchools",
+            "fitScore",
+            "renderRadarSvg",
+            "buildOutreachDraft",
+            "openDraftModal",
+            "renderHelpBody",
+        ):
+            with self.subTest(function=name):
+                self.assertNotIn("isStatic()", js_function_body(self.js, name))
+
+    def test_static_mode_still_builds_the_verification_links(self):
+        body = js_function_body(self.js, "staticVerifyLinks")
+        self.assertIn("verify_link_templates", body)
+        self.assertIn("safeUrl(", body)
+        self.assertNotIn("innerHTML", body)
+
+    def test_new_front_end_code_stays_innerhtml_free(self):
+        for name in (
+            "renderPresetBar",
+            "renderCompareDrawer",
+            "renderChecklist",
+            "renderStaticVerify",
+            "loadBootstrap",
+        ):
+            with self.subTest(function=name):
+                body = js_function_body(self.js, name)
+                for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+                    self.assertNotIn(banned, body)
+
+
+class TestQuickPresetsAndChecklist(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = read_static("index.html")
+        cls.js = read_static("app.js")
+        cls.programs = [program for school in data.SCHOOLS for program in school["programs"]]
+
+    @staticmethod
+    def matches(program, preset_filter):
+        if "degrees" in preset_filter and program["degree"] not in preset_filter["degrees"]:
+            return False
+        if preset_filter.get("internship_friendly") and not program["internship_friendly"]:
+            return False
+        if preset_filter.get("research_oriented") and not program["research_oriented"]:
+            return False
+        if "tracks_all" in preset_filter:
+            if not all(track in program["tracks"] for track in preset_filter["tracks_all"]):
+                return False
+        return True
+
+    def test_three_presets_are_declared(self):
+        self.assertEqual(
+            data.QUICK_PRESET_IDS,
+            ["two_year_internship", "phd_research", "ai_systems"],
+        )
+        for preset in data.QUICK_PRESETS:
+            for key in ("name_en", "name_zh", "hint_en", "hint_zh", "program_filter", "weights"):
+                self.assertTrue(preset.get(key), f"{preset['id']} is missing {key}")
+
+    def test_preset_weights_only_move_the_five_sliders(self):
+        for preset in data.QUICK_PRESETS:
+            with self.subTest(preset=preset["id"]):
+                self.assertEqual(set(preset["weights"]), set(fit.FIT_AXIS_IDS))
+                for value in preset["weights"].values():
+                    self.assertGreaterEqual(value, 0)
+                    self.assertLessEqual(value, 100)
+
+    def test_preset_filters_only_read_labels_that_already_exist(self):
+        allowed = {"degrees", "internship_friendly", "research_oriented", "tracks_all"}
+        degree_ids = {degree["id"] for degree in data.DEGREES}
+        for preset in data.QUICK_PRESETS:
+            with self.subTest(preset=preset["id"]):
+                self.assertTrue(set(preset["program_filter"]) <= allowed)
+                for degree in preset["program_filter"].get("degrees", []):
+                    self.assertIn(degree, degree_ids)
+                for track in preset["program_filter"].get("tracks_all", []):
+                    self.assertIn(track, data.TRACK_IDS)
+
+    def test_every_preset_narrows_the_catalogue_without_emptying_it(self):
+        for preset in data.QUICK_PRESETS:
+            with self.subTest(preset=preset["id"]):
+                kept = [p for p in self.programs if self.matches(p, preset["program_filter"])]
+                self.assertGreater(len(kept), 0)
+                self.assertLess(len(kept), len(self.programs))
+
+    def test_preset_names_claim_no_ranking_and_no_funding(self):
+        for preset in data.QUICK_PRESETS:
+            for text in (preset["name_zh"], preset["name_en"]):
+                for banned in ("强校", "全奖", "排名", "best", "top", "ranking", "funded"):
+                    self.assertNotIn(banned, text.lower(), f"{preset['id']} claims {banned}")
+
+    def test_checklist_is_structured_and_bilingual(self):
+        self.assertEqual(len(data.PREP_CHECKLIST), 4)
+        self.assertEqual(len(data.PREP_CHECKLIST_IDS), len(set(data.PREP_CHECKLIST_IDS)))
+        self.assertGreaterEqual(len(data.PREP_CHECKLIST_IDS), 10)
+        for phase in data.PREP_CHECKLIST:
+            self.assertTrue(phase["name_en"] and phase["name_zh"])
+            self.assertTrue(phase["items"])
+            for item in phase["items"]:
+                self.assertTrue(item["id"])
+                self.assertTrue(item["text_en"] and item["text_zh"])
+
+    def test_checklist_carries_no_school_specific_data(self):
+        names = {school["name"] for school in data.SCHOOLS} | {school["short"] for school in data.SCHOOLS}
+        for phase in data.PREP_CHECKLIST:
+            for item in phase["items"]:
+                for text in (item["text_en"], item["text_zh"]):
+                    for name in names:
+                        self.assertNotIn(name, text, f"{item['id']} names a school")
+
+    def test_bootstrap_serves_presets_and_checklist(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        app = RadarApp(db_path=Path(tmp.name) / "boot.sqlite3", fetch_text=make_fetcher())
+        response = app.dispatch("GET", "/api/bootstrap")
+        self.assertEqual(response.status, 200)
+        payload = json.loads(response.body.decode("utf-8"))
+        self.assertEqual(payload["quick_presets"], data.QUICK_PRESETS)
+        self.assertEqual(payload["prep_checklist"], data.PREP_CHECKLIST)
+
+    def test_front_end_reads_presets_and_checklist_from_the_payload(self):
+        self.assertIn("quick_presets", self.js)
+        self.assertIn("prep_checklist", self.js)
+        for node_id in ("preset-items", "preset-hint", "prep-checklist", "prep-progress", "prep-reset"):
+            self.assertIn(f'id="{node_id}"', self.html)
+
+    def test_preset_selection_moves_the_sliders_and_can_be_undone(self):
+        self.assertIn("function selectPreset", self.js)
+        self.assertIn("function clearPreset", self.js)
+        self.assertIn("function captureWeights", self.js)
+        self.assertIn("function applyWeights", self.js)
+        body = js_function_body(self.js, "selectPreset")
+        self.assertIn("applyWeights(", body)
+        self.assertIn("renderPresetBar()", body)
+
+    def test_comparison_drawer_is_bounded_and_persisted(self):
+        self.assertIn("const COMPARE_LIMIT = 4;", self.js)
+        self.assertIn("state.comparePrograms.length >= COMPARE_LIMIT", self.js)
+        for node_id in ("compare-drawer", "compare-body", "compare-count", "compare-toggle", "compare-clear"):
+            self.assertIn(f'id="{node_id}"', self.html)
+        body = js_function_body(self.js, "renderCompareDrawer")
+        self.assertIn("el('table'", body)
+        self.assertIn("scope: 'col'", body)
+
+
+class TestWorkflowContract(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = WORKFLOW_FILE.read_text(encoding="utf-8")
+
+    def test_workflow_triggers_on_push_and_manual_dispatch(self):
+        self.assertIn("push:", self.text)
+        self.assertIn("branches: [main]", self.text)
+        self.assertIn("workflow_dispatch:", self.text)
+
+    def test_workflow_runs_the_tests_before_publishing(self):
+        self.assertIn("python -m unittest discover -s tests", self.text)
+        self.assertIn("python scripts/export_snapshot.py", self.text)
+
+    def test_workflow_publishes_only_the_static_folder(self):
+        self.assertIn("cp -R static/. _site/", self.text)
+        self.assertIn("test ! -e _site/radar.sqlite3", self.text)
+        self.assertIn("actions/upload-pages-artifact", self.text)
+        self.assertIn("actions/deploy-pages", self.text)
+
+    def test_workflow_declares_the_pages_permissions(self):
+        self.assertIn("pages: write", self.text)
+        self.assertIn("id-token: write", self.text)
+        self.assertIn("contents: read", self.text)
+
+    def test_workflow_makes_the_asset_paths_relative(self):
+        self.assertIn('s|"/static/|"|g', self.text)
+        self.assertIn('href="/api/export.md"', self.text)
+
+    def test_audit_document_exists_and_states_the_red_lines(self):
+        text = AUDIT_FILE.read_text(encoding="utf-8")
+        for marker in ("CSRankings", "OpenAlex", "Notion", "Drafty", "未核实"):
+            self.assertIn(marker, text)
+
+
+class TestThemeContrast(unittest.TestCase):
+    TEXT_PAIRS = (
+        ("--ink", "--cream"),
+        ("--ink", "--paper"),
+        ("--ink-soft", "--cream"),
+        ("--ink-soft", "--paper"),
+        ("--ink-on-accent", "--lemon"),
+        ("--ink-on-accent", "--mint"),
+        ("--ink-on-accent", "--coral"),
+        ("--ink-on-cobalt", "--cobalt"),
+        ("--control-ink", "--control-bg"),
+        ("--control-placeholder", "--control-bg"),
+        ("--control-disabled-ink", "--control-disabled-bg"),
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = read_static("styles.css")
+
+    def block(self, selector: str) -> str:
+        start = self.css.index(selector)
+        return self.css[start:self.css.index("\n}", start)]
+
+    def rule(self, selector: str) -> str:
+        match = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", self.css)
+        self.assertIsNotNone(match, f"no rule found for {selector}")
+        return match.group(1)
+
+    @staticmethod
+    def tokens(text: str) -> dict:
+        return dict(re.findall(r"(--[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})", text))
+
+    @staticmethod
+    def luminance(hex_color: str) -> float:
+        def channel(value: int) -> float:
+            ratio = value / 255
+            return ratio / 12.92 if ratio <= 0.03928 else ((ratio + 0.055) / 1.055) ** 2.4
+
+        red, green, blue = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+        return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+
+    def contrast(self, foreground: str, background: str) -> float:
+        first, second = self.luminance(foreground), self.luminance(background)
+        lighter, darker = max(first, second), min(first, second)
+        return (lighter + 0.05) / (darker + 0.05)
+
+    def test_every_text_pair_passes_aa_in_both_themes(self):
+        for selector, theme in ((":root {", "light"), ('html[data-theme="dark"] {', "dark")):
+            table = self.tokens(self.block(selector))
+            for foreground, background in self.TEXT_PAIRS:
+                with self.subTest(theme=theme, pair=f"{foreground} on {background}"):
+                    self.assertIn(foreground, table)
+                    self.assertIn(background, table)
+                    ratio = self.contrast(table[foreground], table[background])
+                    self.assertGreaterEqual(
+                        ratio, 4.5, f"{theme}: {foreground} on {background} is {ratio:.2f}:1"
+                    )
+
+    def test_new_accent_surfaces_read_the_accent_ink(self):
+        for selector in (".mode-banner", ".compare-table thead th", ".checklist__item.is-done"):
+            with self.subTest(selector=selector):
+                self.assertIn("var(--ink-on-accent)", self.rule(selector))
+
+    def test_cobalt_surfaces_read_a_theme_aware_ink(self):
+        for selector in (
+            ".btn--primary",
+            ".chip--cobalt",
+            '.tab[aria-selected="true"]',
+            ".metric:nth-child(3)",
+            ".brand__badge",
+        ):
+            with self.subTest(selector=selector):
+                self.assertIn("var(--ink-on-cobalt)", self.rule(selector))
+        for selector in (":root {", 'html[data-theme="dark"] {'):
+            self.assertIn("--ink-on-cobalt", self.block(selector))
+
+
 if __name__ == "__main__":
     unittest.main()

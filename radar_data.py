@@ -1184,6 +1184,157 @@ VERIFY_LINK_TEMPLATES = [
 
 CSRANKINGS_HOME = "https://csrankings.org/"
 
+# --------------------------------------------------------------------------
+# Quick filter presets (pure structural filters + weight presets)
+# --------------------------------------------------------------------------
+# A preset never introduces a new fact: `program_filter` only reads the labels
+# already stored on a program (degree, tracks, internship / research flags) and
+# `weights` only moves the five sliders the user already controls by hand.
+
+QUICK_PRESETS = [
+    {
+        "id": "two_year_internship",
+        "name_en": "1.5–2 years · internship room",
+        "name_zh": "1.5–2 年 · 有实习空间",
+        "hint_en": "Keeps non-PhD programs flagged internship-friendly and ranks them by the "
+                   "2-year axis: a documented 2-year length scores 1, a documented 1-year length "
+                   "scores 0 and an unspecified length scores 0.5. Always confirm the real length "
+                   "on the official program page.",
+        "hint_zh": "只保留非博士且标注「适合实习」的项目，并按「2 年制 · 留实习空间」维度重排："
+                   "学制标注 2 年记 1 分、标注 1 年记 0 分、未标注记 0.5 分。实际学制请以项目官网为准。",
+        "program_filter": {"degrees": ["MS", "MEng"], "internship_friendly": True},
+        "weights": {"two_year": 100, "phd_research": 0, "ai_ml": 50, "systems": 50, "region": 50},
+    },
+    {
+        "id": "phd_research",
+        "name_en": "PhD · research-oriented",
+        "name_zh": "PhD · 科研导向",
+        "hint_en": "Keeps doctorate programs only and ranks schools by how research-heavy their "
+                   "catalogue is. Funding is not curated here: check the official program page "
+                   "for what a doctorate actually covers.",
+        "hint_zh": "只保留博士项目，并按「PhD 科研导向」维度重排。本工具不收录资助信息，"
+                   "是否全额资助、资助形式与金额请以项目官网为准。",
+        "program_filter": {"degrees": ["PhD"]},
+        "weights": {"two_year": 0, "phd_research": 100, "ai_ml": 50, "systems": 50, "region": 50},
+    },
+    {
+        "id": "ai_systems",
+        "name_en": "AI + Systems coverage",
+        "name_zh": "AI + Systems 双方向",
+        "hint_en": "Keeps programs tagged with both the AI / ML and the ML Systems & Infra tracks "
+                   "and ranks schools by that coverage. This is a coverage ratio, never a ranking "
+                   "of research quality.",
+        "hint_zh": "只保留同时带 AI / ML 与 ML 系统与基础设施方向标签的项目，并按两项覆盖比例重排。"
+                   "这是覆盖比例，不是科研实力排名。",
+        "program_filter": {"tracks_all": ["ai-ml", "ml-systems"]},
+        "weights": {"two_year": 50, "phd_research": 50, "ai_ml": 100, "systems": 100, "region": 50},
+    },
+]
+
+QUICK_PRESET_IDS = [preset["id"] for preset in QUICK_PRESETS]
+
+# --------------------------------------------------------------------------
+# Application prep checklist (generic process steps, no school-specific data)
+# --------------------------------------------------------------------------
+
+PREP_CHECKLIST = [
+    {
+        "id": "target",
+        "name_en": "Target list",
+        "name_zh": "定位与选校",
+        "items": [
+            {
+                "id": "target_degree",
+                "text_en": "Decide the degree you are aiming for (MS / MEng / PhD).",
+                "text_zh": "确定目标学位（MS / MEng / PhD）。",
+            },
+            {
+                "id": "target_shortlist",
+                "text_en": "Shortlist 8–12 programs with the matcher and bookmark them.",
+                "text_zh": "用选校匹配器筛出 8–12 个项目并收藏。",
+            },
+            {
+                "id": "target_official",
+                "text_en": "Re-read every shortlisted official admissions page for requirements and deadlines.",
+                "text_zh": "逐个复核目标项目的官方招生页，核对要求与截止日期。",
+            },
+        ],
+    },
+    {
+        "id": "background",
+        "name_en": "Hard background",
+        "name_zh": "硬背景",
+        "items": [
+            {
+                "id": "bg_tests",
+                "text_en": "Plan the language test and any required graduate exam.",
+                "text_zh": "安排语言考试与项目要求的其他考试。",
+            },
+            {
+                "id": "bg_gpa",
+                "text_en": "Keep the transcript in good shape and confirm the grading scale.",
+                "text_zh": "保持成绩单状态，并确认评分口径与在读证明。",
+            },
+            {
+                "id": "bg_cv",
+                "text_en": "Turn research and project experience into a CV draft.",
+                "text_zh": "把科研与项目经历整理成 CV 初稿。",
+            },
+        ],
+    },
+    {
+        "id": "outreach",
+        "name_en": "Outreach & essays",
+        "name_zh": "套磁与文书",
+        "items": [
+            {
+                "id": "outreach_papers",
+                "text_en": "Read 2–3 real papers per target advisor and write your own notes.",
+                "text_zh": "每位目标导师精读 2–3 篇真实论文，并写下自己的笔记。",
+            },
+            {
+                "id": "outreach_email",
+                "text_en": "Draft the outreach email from the skeleton and fill every placeholder yourself.",
+                "text_zh": "用套磁骨架起草邮件，并亲自如实填写每一个方括号占位符。",
+            },
+            {
+                "id": "outreach_statement",
+                "text_en": "Draft the statement of purpose / research plan.",
+                "text_zh": "起草个人陈述或研究计划。",
+            },
+        ],
+    },
+    {
+        "id": "submit",
+        "name_en": "Submission & follow-up",
+        "name_zh": "网申与收尾",
+        "items": [
+            {
+                "id": "submit_apply",
+                "text_en": "Submit each application and record the application number.",
+                "text_zh": "逐个提交网申并记录申请号。",
+            },
+            {
+                "id": "submit_letters",
+                "text_en": "Follow up on recommendation letters until every one is in.",
+                "text_zh": "跟进推荐信，直到全部提交完成。",
+            },
+            {
+                "id": "submit_interview",
+                "text_en": "Prepare for interviews with your own paper notes.",
+                "text_zh": "用你自己的论文笔记准备面试。",
+            },
+            {
+                "id": "submit_offer",
+                "text_en": "Compare offers against the official funding and deadline terms.",
+                "text_zh": "收到 offer 后，对照官方资助条款与回复截止日期做决定。",
+            },
+        ],
+    },
+]
+
+PREP_CHECKLIST_IDS = [item["id"] for phase in PREP_CHECKLIST for item in phase["items"]]
+
 DATA_SOURCES = [
     {
         "id": "openalex",

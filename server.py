@@ -146,6 +146,8 @@ class RadarApp:
                 "csrankings_home": data.CSRANKINGS_HOME,
                 "data_sources": data.DATA_SOURCES,
                 "feedback": data.FEEDBACK_CONTACTS,
+                "quick_presets": data.QUICK_PRESETS,
+                "prep_checklist": data.PREP_CHECKLIST,
                 "fit": {
                     "axes": fit.FIT_AXES,
                     "axes_by_school": fit.axes_by_school(),

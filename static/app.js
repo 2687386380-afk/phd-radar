@@ -163,6 +163,32 @@ const I18N = {
     help_oss_body: '需求定义与验收由 Zhuoyi Xie 主导，多 Agent 协作构建；拒绝编造论文、引用与风评，所有笔记只存本地 SQLite。',
     help_feedback_title: '反馈与探讨',
     help_copy_email: '一键复制',
+    mode_static_title: '公网只读展示版',
+    mode_static_body: '当前页面由公开静态快照驱动：院校筛选、五维权重匹配、双校雷达对比、套磁骨架与准备清单全部可用，个人收藏与清单保存在本机浏览器。实时 OpenAlex 学者检索、arXiv 抓取与 SQLite 笔记需要克隆到本地运行 python server.py。',
+    static_live_hint: '当前为公网只读展示版：克隆到本地运行 python server.py 即可启用实时 OpenAlex 学者检索、arXiv 抓取与 SQLite 笔记。',
+    static_verify_title: '风评自助核验入口（按你输入的姓名生成，本站不抓取登录墙内容，也不生成风评文本）',
+    preset_label: '快速筛选预设',
+    preset_hint_default: '点一个预设即可同时套用项目筛选与匹配权重，再点一次取消。预设只读本站已收录的结构标签，不含任何排名。',
+    drawer_title: '多校项目横向对比',
+    drawer_collapse: '收起',
+    drawer_expand: '展开',
+    drawer_clear: '清空对比',
+    drawer_add: '加入项目对比',
+    drawer_added: '已加入项目对比',
+    drawer_full: '对比最多 4 个项目，请先移除一个。',
+    drawer_row_school: '院校',
+    drawer_row_degree: '学位',
+    drawer_row_duration: '学制',
+    drawer_row_flags: '结构标签',
+    drawer_row_tracks: '方向',
+    drawer_row_fit: '所在院校匹配分',
+    drawer_row_link: '官方页面',
+    prep_title: '申研准备检查清单',
+    prep_reset: '重置清单',
+    prep_hint: '勾选状态只保存在本机浏览器（localStorage），不会上传到任何服务器。',
+    prep_progress: '已完成 {done} / {total}',
+    faculty_draft: '生成套磁草稿骨架',
+    mine_static_note: '当前为公网只读展示版：目标导师库、风评笔记、论文笔记与阅读清单保存在本机 SQLite，需要克隆到本地运行 python server.py 才能使用；项目收藏与准备清单已改为保存在本机浏览器。',
   },
   en: {
     theme_toggle: 'Theme',
@@ -315,15 +341,46 @@ const I18N = {
     help_oss_body: 'Requirements and acceptance are led by Zhuoyi Xie and built by multiple agents in collaboration; no paper, citation or review is ever fabricated, and every note stays in the local SQLite file.',
     help_feedback_title: 'Feedback & discussion',
     help_copy_email: 'Copy',
+    mode_static_title: 'Public read-only showcase',
+    mode_static_body: 'This page runs from a public static snapshot: school filters, the five-axis matcher, the two-school radar, the outreach skeleton and the prep checklist all work, and your bookmarks and checklist stay in this browser. Live OpenAlex lookups, arXiv fetching and SQLite notes need a local clone running python server.py.',
+    static_live_hint: 'This is the public read-only showcase: clone the repository and run python server.py to enable live OpenAlex scholar lookup, arXiv fetching and SQLite notes.',
+    static_verify_title: 'Self-verification links (built from the name you typed; we never scrape login walls or write reviews)',
+    preset_label: 'Quick filter presets',
+    preset_hint_default: 'Pick a preset to apply a program filter and the matcher weights at once; pick it again to undo. Presets only read the structural labels curated here and never contain a ranking.',
+    drawer_title: 'Side-by-side program comparison',
+    drawer_collapse: 'Collapse',
+    drawer_expand: 'Expand',
+    drawer_clear: 'Clear comparison',
+    drawer_add: 'Compare program',
+    drawer_added: 'Program compared',
+    drawer_full: 'Up to 4 programs can be compared at once; remove one first.',
+    drawer_row_school: 'School',
+    drawer_row_degree: 'Degree',
+    drawer_row_duration: 'Length',
+    drawer_row_flags: 'Structural labels',
+    drawer_row_tracks: 'Tracks',
+    drawer_row_fit: 'School fit score',
+    drawer_row_link: 'Official page',
+    prep_title: 'Application prep checklist',
+    prep_reset: 'Reset checklist',
+    prep_hint: 'Ticks are kept in this browser (localStorage) and are never uploaded.',
+    prep_progress: '{done} / {total} done',
+    faculty_draft: 'Draft outreach skeleton',
+    mine_static_note: 'This is the public read-only showcase: target advisors, review notes, paper notes and the reading list live in a local SQLite file, so clone the repository and run python server.py to use them; program bookmarks and the prep checklist are kept in this browser instead.',
   },
 };
 
 const state = {
   lang: 'zh',
   theme: 'light',
+  mode: 'live',
   boot: null,
   filters: { track: '', degree: '', region: '', q: '', bookmarked: false },
+  preset: '',
+  presetWeights: null,
   programBookmarks: new Set(),
+  comparePrograms: [],
+  prep: {},
   profile: null,
   arxiv: null,
   targets: [],
@@ -337,6 +394,11 @@ const state = {
   draftTrigger: null,
   helpTrigger: null,
 };
+
+const BOOKMARK_STORE_KEY = 'radar-program-bookmarks';
+const COMPARE_STORE_KEY = 'radar-compare-programs';
+const PREP_STORE_KEY = 'radar-prep-checklist';
+const COMPARE_LIMIT = 4;
 
 // ------------------------------------------------------------------ helpers
 
@@ -365,6 +427,50 @@ function label(obj) {
 function note(obj) {
   if (!obj) return '';
   return state.lang === 'zh' ? obj.note_zh || obj.note_en : obj.note_en || obj.note_zh;
+}
+
+function hintText(obj) {
+  if (!obj) return '';
+  return state.lang === 'zh' ? obj.hint_zh || obj.hint_en : obj.hint_en || obj.hint_zh;
+}
+
+// ------------------------------------------------------------- local storage
+
+function readStore(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed === null || parsed === undefined ? fallback : parsed;
+  } catch (err) {
+    return fallback;
+  }
+}
+
+function writeStore(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    /* storage may be unavailable (private mode, quota) */
+  }
+}
+
+// The public GitHub Pages build has no backend: the same UI runs from the
+// exported snapshot and every personal list falls back to localStorage.
+function isStatic() {
+  return state.mode === 'static';
+}
+
+function liveOnlyHint() {
+  return t('static_live_hint');
+}
+
+function showLiveOnly(node) {
+  if (node) {
+    showStatus(node, liveOnlyHint(), false);
+    return;
+  }
+  toast(liveOnlyHint());
 }
 
 function safeUrl(url) {
@@ -544,7 +650,9 @@ function applyLang() {
   if (state.boot) {
     renderFilterOptions();
     renderFitPanel();
+    renderPresetBar();
     renderSchools();
+    renderCompareDrawer();
     renderExamples();
     renderArxivFeeds();
     renderFooter();
@@ -585,8 +693,29 @@ function renderFilterOptions() {
   fill('filter-region', boot.regions, t('all_option'));
 }
 
+function presetById(presetId) {
+  return ((state.boot && state.boot.quick_presets) || []).find((item) => item.id === presetId) || null;
+}
+
+function activePreset() {
+  return state.preset ? presetById(state.preset) : null;
+}
+
+// A preset filter only reads labels that already live on a program: the degree,
+// the track tags and the two coarse structural flags.
+function presetMatches(program, filter) {
+  if (!filter) return true;
+  if (filter.degrees && !filter.degrees.includes(program.degree)) return false;
+  if (filter.internship_friendly === true && !program.internship_friendly) return false;
+  if (filter.research_oriented === true && !program.research_oriented) return false;
+  if (filter.tracks_all && !filter.tracks_all.every((id) => (program.tracks || []).includes(id))) return false;
+  return true;
+}
+
 function programMatches(school, program) {
   const f = state.filters;
+  const preset = activePreset();
+  if (preset && !presetMatches(program, preset.program_filter)) return false;
   if (f.track && !program.tracks.includes(f.track)) return false;
   if (f.degree && program.degree !== f.degree) return false;
   if (f.region && school.region !== f.region) return false;
@@ -762,6 +891,7 @@ function renderSchools() {
 
 function renderProgram(program) {
   const bookmarked = state.programBookmarks.has(program.id);
+  const comparing = state.comparePrograms.includes(program.id);
   const meta = el('div', { class: 'program__meta' },
     el('span', { class: 'chip chip--lemon' }, program.degree),
     el('span', { class: 'chip' }, program.duration_label),
@@ -778,7 +908,13 @@ function renderProgram(program) {
         type: 'button',
         class: 'btn btn--small ' + (bookmarked ? 'btn--lemon' : ''),
         onclick: () => toggleProgramBookmark(program.id, bookmarked),
-      }, bookmarked ? t('bookmarked') : t('bookmark'))
+      }, bookmarked ? t('bookmarked') : t('bookmark')),
+      el('button', {
+        type: 'button',
+        class: 'btn btn--small ' + (comparing ? 'btn--mint' : ''),
+        'aria-pressed': comparing ? 'true' : 'false',
+        onclick: () => toggleCompareProgram(program.id),
+      }, comparing ? t('drawer_added') : t('drawer_add'))
     ),
     note(program) ? el('p', { class: 'program__note' }, note(program)) : null,
     meta
@@ -786,6 +922,15 @@ function renderProgram(program) {
 }
 
 async function toggleProgramBookmark(programId, isBookmarked) {
+  if (isStatic()) {
+    if (isBookmarked) state.programBookmarks.delete(programId);
+    else state.programBookmarks.add(programId);
+    persistStaticBookmarks();
+    toast(isBookmarked ? t('deleted') : t('added'));
+    renderSchools();
+    renderMine();
+    return;
+  }
   try {
     if (isBookmarked) {
       await api('/api/programs/bookmarks/' + encodeURIComponent(programId), { method: 'DELETE' });
@@ -861,6 +1006,223 @@ function bindFitControls() {
       onWeightChange();
     });
   }
+}
+
+// ------------------------------------------------------------ quick presets
+
+function captureWeights() {
+  const values = {};
+  for (const axis of fitAxes()) {
+    const input = byId('fit-' + axis.id);
+    values[axis.id] = input ? Number(input.value) : 50;
+  }
+  return values;
+}
+
+function applyWeights(values) {
+  for (const axis of fitAxes()) {
+    const input = byId('fit-' + axis.id);
+    if (!input) continue;
+    const value = values && values[axis.id] !== undefined ? values[axis.id] : 50;
+    input.value = String(value);
+  }
+}
+
+function selectPreset(presetId) {
+  if (state.preset === presetId) {
+    clearPreset();
+    return;
+  }
+  if (!state.preset) state.presetWeights = captureWeights();
+  state.preset = presetId;
+  applyWeights(presetById(presetId) ? presetById(presetId).weights : null);
+  updateFitValues();
+  renderPresetBar();
+  renderSchools();
+  renderCompare();
+}
+
+function clearPreset() {
+  if (!state.preset) return;
+  state.preset = '';
+  applyWeights(state.presetWeights);
+  state.presetWeights = null;
+  updateFitValues();
+  renderPresetBar();
+  renderSchools();
+  renderCompare();
+}
+
+function renderPresetBar() {
+  const host = byId('preset-items');
+  if (!host || !state.boot) return;
+  clear(host);
+  for (const preset of state.boot.quick_presets || []) {
+    const active = state.preset === preset.id;
+    host.append(el('button', {
+      type: 'button',
+      class: 'chip chip--button' + (active ? ' chip--cobalt' : ''),
+      'aria-pressed': active ? 'true' : 'false',
+      onclick: () => selectPreset(preset.id),
+    }, label(preset)));
+  }
+  const hint = byId('preset-hint');
+  if (hint) hint.textContent = activePreset() ? hintText(activePreset()) : t('preset_hint_default');
+}
+
+// -------------------------------------------------- program comparison drawer
+
+function toggleCompareProgram(programId) {
+  if (state.comparePrograms.includes(programId)) {
+    state.comparePrograms = state.comparePrograms.filter((id) => id !== programId);
+  } else if (state.comparePrograms.length >= COMPARE_LIMIT) {
+    toast(t('drawer_full'), true);
+    return;
+  } else {
+    state.comparePrograms = state.comparePrograms.concat([programId]);
+  }
+  writeStore(COMPARE_STORE_KEY, state.comparePrograms);
+  renderSchools();
+  renderCompareDrawer();
+}
+
+function renderCompareDrawer() {
+  const drawer = byId('compare-drawer');
+  const body = byId('compare-body');
+  if (!drawer || !body || !state.boot) return;
+  const index = programIndex();
+  const entries = state.comparePrograms.map((id) => index.get(id)).filter(Boolean);
+  const toggle = byId('compare-toggle');
+  if (!entries.length) {
+    drawer.hidden = true;
+    clear(body);
+    return;
+  }
+  drawer.hidden = false;
+  byId('compare-count').textContent = entries.length + ' / ' + COMPARE_LIMIT;
+  if (toggle) toggle.textContent = body.hidden ? t('drawer_expand') : t('drawer_collapse');
+
+  const head = el('tr', null,
+    el('th', { scope: 'col' }, ''),
+    entries.map((entry) => el('th', { scope: 'col' },
+      el('div', { class: 'drawer__col-head' },
+        el('span', null, entry.program.title),
+        el('button', {
+          type: 'button',
+          class: 'btn btn--small btn--danger',
+          onclick: () => toggleCompareProgram(entry.program.id),
+        }, t('delete')))))
+  );
+
+  const rows = [
+    [t('drawer_row_school'), (entry) => entry.school.short],
+    [t('drawer_row_degree'), (entry) => entry.program.degree],
+    [t('drawer_row_duration'), (entry) => entry.program.duration_label],
+    [t('drawer_row_flags'), (entry) => [
+      entry.program.research_oriented ? t('research_oriented') : '',
+      entry.program.internship_friendly ? t('internship_friendly') : '',
+    ].filter(Boolean).join(' · ') || '—'],
+    [t('drawer_row_tracks'), (entry) => (entry.program.tracks || []).map(trackName).join(' · ')],
+    [t('drawer_row_fit'), (entry) => t('fit_score') + ' ' + fitScore(entry.school)],
+    [t('drawer_row_link'), (entry) => link(entry.program.url, t('open_link'))],
+  ];
+
+  clear(body);
+  body.append(el('table', { class: 'compare-table' },
+    el('thead', null, head),
+    el('tbody', null, rows.map(([rowLabel, read]) => el('tr', null,
+      el('th', { scope: 'row' }, rowLabel),
+      entries.map((entry) => el('td', null, read(entry))))))
+  ));
+}
+
+function bindCompareDrawer() {
+  const toggle = byId('compare-toggle');
+  const body = byId('compare-body');
+  if (toggle && body) {
+    toggle.addEventListener('click', () => {
+      const willOpen = body.hidden;
+      body.hidden = !willOpen;
+      toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      toggle.textContent = willOpen ? t('drawer_collapse') : t('drawer_expand');
+    });
+  }
+  const clearButton = byId('compare-clear');
+  if (clearButton) {
+    clearButton.addEventListener('click', () => {
+      state.comparePrograms = [];
+      writeStore(COMPARE_STORE_KEY, state.comparePrograms);
+      renderSchools();
+      renderCompareDrawer();
+    });
+  }
+}
+
+// ------------------------------------------------------------- prep checklist
+
+function itemText(item) {
+  if (!item) return '';
+  return state.lang === 'zh' ? item.text_zh || item.text_en : item.text_en || item.text_zh;
+}
+
+function prepItems() {
+  const items = [];
+  for (const phase of (state.boot && state.boot.prep_checklist) || []) {
+    for (const item of phase.items || []) items.push(item);
+  }
+  return items;
+}
+
+function updatePrepProgress() {
+  const node = byId('prep-progress');
+  if (!node) return;
+  const items = prepItems();
+  node.textContent = t('prep_progress', {
+    done: items.filter((item) => state.prep[item.id]).length,
+    total: items.length,
+  });
+}
+
+function setPrepItem(itemId, checked) {
+  if (checked) state.prep[itemId] = true;
+  else delete state.prep[itemId];
+  writeStore(PREP_STORE_KEY, state.prep);
+  updatePrepProgress();
+}
+
+function renderChecklist() {
+  const host = byId('prep-checklist');
+  if (!host || !state.boot) return;
+  clear(host);
+  for (const phase of state.boot.prep_checklist || []) {
+    const list = el('ul', { class: 'checklist' });
+    for (const item of phase.items || []) {
+      const checked = Boolean(state.prep[item.id]);
+      const row = el('li', { class: 'checklist__item' + (checked ? ' is-done' : '') });
+      const box = el('input', {
+        type: 'checkbox',
+        id: 'prep-' + item.id,
+        checked,
+        onchange: (event) => {
+          setPrepItem(item.id, event.target.checked);
+          row.classList.toggle('is-done', event.target.checked);
+        },
+      });
+      row.append(el('label', { class: 'checkbox', for: 'prep-' + item.id },
+        box, el('span', null, itemText(item))));
+      list.append(row);
+    }
+    host.append(el('section', { class: 'checklist__phase' },
+      el('h4', { class: 'subhead' }, label(phase)),
+      list));
+  }
+  updatePrepProgress();
+}
+
+function resetChecklist() {
+  state.prep = {};
+  writeStore(PREP_STORE_KEY, state.prep);
+  renderChecklist();
 }
 
 function renderCompare() {
@@ -1019,7 +1381,39 @@ function renderExamples() {
   }
 }
 
+// In the public read-only build there is no backend to query, so the lookup
+// degrades to the self-verification links built from the typed name instead of
+// failing with an error.
+function staticVerifyLinks(name, institution) {
+  const links = [];
+  for (const template of (state.boot && state.boot.verify_link_templates) || []) {
+    let url = template.url || '';
+    if (url.includes('{name}')) {
+      const query = institution ? name + ' ' + institution : name;
+      url = url.replace('{name}', encodeURIComponent(query)).replace('{institution}', '');
+    }
+    const href = safeUrl(url);
+    if (!href) continue;
+    links.push({ label_en: template.label_en, label_zh: template.label_zh, url: href });
+  }
+  return links;
+}
+
+function renderStaticVerify(name, institution) {
+  const host = clear(byId('faculty-verify'));
+  if (!name) return;
+  host.append(el('h4', { class: 'subhead' }, t('static_verify_title')));
+  host.append(el('div', { class: 'row' }, staticVerifyLinks(name, institution).map((item) =>
+    link(item.url, state.lang === 'zh' ? item.label_zh : item.label_en, 'chip--mint')
+  )));
+}
+
 async function loadProfile(url, trailMode, force) {
+  if (isStatic()) {
+    byId('faculty-result').replaceChildren();
+    showLiveOnly(byId('faculty-status'));
+    return;
+  }
   const status = byId('faculty-status');
   showStatus(status, force ? t('forcing_refresh') : t('loading'), false);
   byId('faculty-result').replaceChildren();
@@ -1050,6 +1444,12 @@ async function runFacultySearch(force) {
   const institution = byId('faculty-institution').value.trim();
   if (!name) {
     showStatus(byId('faculty-status'), t('faculty_name_label'), true);
+    return;
+  }
+  if (isStatic()) {
+    byId('faculty-result').replaceChildren();
+    showStatus(byId('faculty-status'), liveOnlyHint(), false);
+    renderStaticVerify(name, institution);
     return;
   }
   await loadProfile(nameSearchUrl(name, institution, force), 'reset', force);
@@ -1569,6 +1969,13 @@ function renderArxivFeeds() {
 }
 
 async function loadArxiv(force) {
+  if (isStatic()) {
+    state.arxiv = null;
+    state.arxivNote = '';
+    clear(byId('arxiv-list'));
+    showLiveOnly(byId('arxiv-status'));
+    return;
+  }
   const feedId = byId('arxiv-feed').value || state.boot.arxiv_feeds[0].id;
   const status = byId('arxiv-status');
   showStatus(status, force ? t('forcing_refresh') : t('loading'), false);
@@ -1861,17 +2268,37 @@ function closeHelpModal() {
 
 // -------------------------------------------------------------------- mine
 
+function persistStaticBookmarks() {
+  const ids = Array.from(state.programBookmarks);
+  writeStore(BOOKMARK_STORE_KEY, ids);
+  state.bookmarks = ids.map((programId) => ({ program_id: programId, note: '' }));
+}
+
 async function loadTargets() {
+  if (isStatic()) {
+    state.targets = [];
+    return;
+  }
   const payload = await api('/api/targets');
   state.targets = payload.targets || [];
 }
 
 async function loadReading() {
+  if (isStatic()) {
+    state.reading = [];
+    return;
+  }
   const payload = await api('/api/reading');
   state.reading = payload.reading || [];
 }
 
 async function loadBookmarks() {
+  if (isStatic()) {
+    const stored = readStore(BOOKMARK_STORE_KEY, []);
+    state.programBookmarks = new Set(Array.isArray(stored) ? stored.filter((id) => typeof id === 'string') : []);
+    persistStaticBookmarks();
+    return;
+  }
   const payload = await api('/api/programs/bookmarks');
   state.bookmarks = payload.bookmarks || [];
   state.programBookmarks = new Set(state.bookmarks.map((item) => item.program_id));
@@ -1889,11 +2316,14 @@ function programIndex() {
 
 function renderMine() {
   if (!state.boot) return;
+  const staticNote = byId('mine-static-note');
+  if (staticNote) staticNote.hidden = !isStatic();
   byId('mine-stats').textContent = t('stats_line', {
     t: state.targets.length,
     r: state.reading.length,
     p: state.bookmarks.length,
   });
+  renderChecklist();
   renderTargets();
   renderReadingList();
   renderProgramBookmarks();
@@ -2131,6 +2561,10 @@ async function restoreBackupFromFile(input) {
   const file = input.files && input.files[0];
   input.value = '';
   if (!file) return;
+  if (isStatic()) {
+    showLiveOnly(null);
+    return;
+  }
   try {
     const result = await api('/api/backup/restore', { method: 'POST', rawBody: await file.text() });
     await Promise.all([loadTargets(), loadReading(), loadBookmarks()]);
@@ -2182,7 +2616,7 @@ function focusSearch() {
 
 function hasActiveFilters() {
   const f = state.filters;
-  return Boolean(f.track || f.degree || f.region || f.q || f.bookmarked);
+  return Boolean(f.track || f.degree || f.region || f.q || f.bookmarked || state.preset);
 }
 
 function clearSchoolFilters() {
@@ -2192,6 +2626,7 @@ function clearSchoolFilters() {
   byId('filter-region').value = '';
   byId('filter-search').value = '';
   byId('filter-bookmarked').checked = false;
+  clearPreset();
   renderSchools();
 }
 
@@ -2210,6 +2645,23 @@ function onGlobalKeydown(event) {
   if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !isTypingTarget(event.target)) {
     if (focusSearch()) event.preventDefault();
   }
+}
+
+// Live backend first; on a pure static host (GitHub Pages) the same UI falls
+// back to the exported public snapshot instead of failing.
+async function loadBootstrap() {
+  try {
+    return { boot: await api('/api/bootstrap'), mode: 'live' };
+  } catch (err) {
+    const response = await fetch('./data/snapshot.json');
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return { boot: await response.json(), mode: 'static' };
+  }
+}
+
+function applyMode() {
+  const banner = byId('mode-banner');
+  if (banner) banner.hidden = !isStatic();
 }
 
 async function init() {
@@ -2240,6 +2692,13 @@ async function init() {
   byId('faculty-name').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') runFacultySearch(false);
   });
+  byId('faculty-draft-btn').addEventListener('click', (event) => {
+    openDraftModal({
+      display_name: byId('faculty-name').value.trim(),
+      institution: byId('faculty-institution').value.trim(),
+      paper_notes: [],
+    }, event.currentTarget);
+  });
   byId('arxiv-refresh-btn').addEventListener('click', () => loadArxiv(true));
   byId('arxiv-feed').addEventListener('change', () => loadArxiv(false));
   byId('mine-refresh-btn').addEventListener('click', async () => {
@@ -2248,13 +2707,28 @@ async function init() {
     renderSchools();
   });
   byId('mine-export-btn').addEventListener('click', () => {
+    if (isStatic()) {
+      showLiveOnly(null);
+      return;
+    }
     window.location.href = '/api/export.md';
   });
   byId('mine-backup-btn').addEventListener('click', () => {
+    if (isStatic()) {
+      showLiveOnly(null);
+      return;
+    }
     window.location.href = '/api/backup.json';
   });
   byId('mine-restore-btn').addEventListener('click', () => byId('backup-file').click());
   byId('backup-file').addEventListener('change', (event) => restoreBackupFromFile(event.target));
+  byId('export-link').addEventListener('click', (event) => {
+    if (!isStatic()) return;
+    event.preventDefault();
+    showLiveOnly(null);
+  });
+  byId('prep-reset').addEventListener('click', resetChecklist);
+  bindCompareDrawer();
 
   const bindFilter = (id, key, isCheckbox) => {
     byId(id).addEventListener('input', (event) => {
@@ -2284,14 +2758,24 @@ async function init() {
   });
 
   try {
-    state.boot = await api('/api/bootstrap');
+    const loaded = await loadBootstrap();
+    state.boot = loaded.boot;
+    state.mode = loaded.mode;
   } catch (err) {
     showStatus(byId('faculty-status'), String(err.message || err), true);
     return;
   }
+  const storedCompare = readStore(COMPARE_STORE_KEY, []);
+  state.comparePrograms = Array.isArray(storedCompare)
+    ? storedCompare.filter((id) => typeof id === 'string')
+    : [];
+  const storedPrep = readStore(PREP_STORE_KEY, {});
+  state.prep = storedPrep && typeof storedPrep === 'object' && !Array.isArray(storedPrep) ? storedPrep : {};
+
   byId('app-title').textContent = state.boot.app.name;
   byId('app-subtitle').textContent = state.lang === 'zh' ? state.boot.app.name_zh : state.boot.app.name;
 
+  applyMode();
   applyLang();
   bindFitControls();
   await Promise.all([loadTargets(), loadReading(), loadBookmarks()]);

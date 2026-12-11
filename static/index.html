@@ -28,6 +28,13 @@
     </div>
   </header>
 
+  <div class="mode-banner" id="mode-banner" hidden>
+    <div class="wrap">
+      <strong data-i18n="mode_static_title">公网只读展示版</strong>
+      <span data-i18n="mode_static_body">当前页面由公开静态快照驱动：院校筛选、五维权重匹配、双校雷达对比、套磁骨架与准备清单全部可用；个人收藏与清单保存在本机浏览器。实时 OpenAlex 学者检索、arXiv 抓取与 SQLite 笔记需要克隆到本地运行 python server.py。</span>
+    </div>
+  </div>
+
   <nav class="tabs" aria-label="主导航">
     <div class="wrap tabs__inner" role="tablist">
       <button type="button" class="tab" id="tab-schools" role="tab" aria-selected="true" aria-controls="panel-schools" data-tab="schools" data-i18n="tab_schools">院校与项目</button>
@@ -96,6 +103,12 @@
           </div>
         </section>
 
+        <div class="presets" id="preset-bar">
+          <span class="presets__label" data-i18n="preset_label">快速筛选预设</span>
+          <div class="presets__items" id="preset-items"></div>
+          <p class="presets__hint" id="preset-hint"></p>
+        </div>
+
         <div class="filters">
           <div class="field">
             <label for="filter-track" data-i18n="filter_track">方向</label>
@@ -125,6 +138,18 @@
         </div>
 
         <div class="grid" id="schools-list"></div>
+
+        <section class="drawer" id="compare-drawer" hidden>
+          <div class="drawer__head">
+            <h3 class="drawer__title" data-i18n="drawer_title">多校项目横向对比</h3>
+            <span class="chip chip--cobalt" id="compare-count">0</span>
+            <div class="row">
+              <button type="button" class="btn btn--small" id="compare-toggle" aria-expanded="true" aria-controls="compare-body" data-i18n="drawer_collapse">收起</button>
+              <button type="button" class="btn btn--small btn--danger" id="compare-clear" data-i18n="drawer_clear">清空对比</button>
+            </div>
+          </div>
+          <div class="drawer__body" id="compare-body"></div>
+        </section>
       </div>
     </section>
 
@@ -150,12 +175,14 @@
             </div>
             <button type="button" class="btn btn--primary" id="faculty-search-btn" data-i18n="faculty_search">实时查询</button>
             <button type="button" class="btn btn--lemon" id="faculty-refresh-btn" data-i18n="faculty_refresh">强制刷新</button>
+            <button type="button" class="btn btn--small" id="faculty-draft-btn" data-i18n="faculty_draft">生成套磁草稿骨架</button>
           </div>
           <div class="row" id="faculty-examples"></div>
         </div>
 
         <div class="status" id="faculty-status" hidden></div>
         <div id="faculty-result"></div>
+        <div id="faculty-verify"></div>
       </div>
     </section>
 
@@ -200,6 +227,18 @@
             <button type="button" class="btn btn--small btn--lemon" id="mine-restore-btn" data-i18n="backup_import">导入 JSON 恢复</button>
             <input type="file" id="backup-file" accept="application/json,.json" hidden>
           </div>
+        </div>
+
+        <div class="status" id="mine-static-note" hidden data-i18n="mine_static_note">当前为公网只读展示版：目标导师库、风评笔记、论文笔记与阅读清单保存在本机 SQLite，需要克隆到本地运行 python server.py 才能使用；项目收藏与准备清单已改为保存在本机浏览器。</div>
+
+        <h3 class="subhead" data-i18n="prep_title">申研准备检查清单</h3>
+        <div class="card">
+          <div class="row">
+            <span class="chip chip--mint" id="prep-progress">0</span>
+            <button type="button" class="btn btn--small" id="prep-reset" data-i18n="prep_reset">重置清单</button>
+          </div>
+          <p class="paper__meta" data-i18n="prep_hint">勾选状态只保存在本机浏览器（localStorage），不会上传到任何服务器。</p>
+          <div id="prep-checklist"></div>
         </div>
 
         <h3 class="subhead" data-i18n="mine_targets">目标导师</h3>
