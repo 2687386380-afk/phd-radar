@@ -139,8 +139,8 @@ C:\msys64\ucrt64\bin\python.exe -m unittest discover -s tests -v
    勾选状态存 `localStorage`），一键导出 Markdown（`GET /api/export.md`，可直接粘贴到 Notion），
    并可一键导出 / 导入**完整 JSON 备份**（`GET /api/backup.json` / `POST /api/backup/restore`，
    换设备或防丢失用；恢复为幂等 upsert，绝不静默丢数据）。
-6. **界面**：Pop Editorial 风格（奶油底 + 钴蓝 / 柠檬黄 / 薄荷绿点缀、粗线卡片、硬阴影微交互），
-   支持深浅主题切换、中英界面标签、响应式布局。
+6. **界面**：牛津学院档案风格（象牙书卷纸底 + 学院靛紫 / 深青灰 / 微金书签点缀、1px 档案分割线、
+   衬线标题与书签折角），支持深浅主题切换、中英界面标签、响应式布局。
 
 ---
 
@@ -199,7 +199,7 @@ phd-radar/
 │   └── deploy-pages.yml     # 测试 → 导出快照 → 发布 GitHub Pages
 ├── static/
 │   ├── index.html       # 单页结构（无内联脚本与样式）
-│   ├── styles.css       # Pop Editorial 样式 + 深浅主题
+│   ├── styles.css       # 牛津学院档案样式 + 深浅主题
 │   ├── app.js           # 纯 DOM API 渲染，零 innerHTML，双模式
 │   └── data/snapshot.json  # 由 export_snapshot.py 生成
 ├── tests/

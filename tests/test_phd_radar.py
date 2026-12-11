@@ -1836,12 +1836,12 @@ class TestFrontendFaviconAndDarkMode(unittest.TestCase):
         svg = base64.b64decode(match.group(1)).decode("utf-8")
         self.assertIn(SVG_NS, svg)
         self.assertIn("<rect", svg)
-        self.assertIn("#7C3AED", svg, "the base must be electric purple")
-        self.assertIn('stroke="#000"', svg)
-        self.assertIn('stroke-width="2"', svg)
+        self.assertIn("#4338CA", svg, "the base must be the royal indigo page accent")
+        self.assertNotIn('stroke="#000"', svg, "the pop black frame must be gone")
+        self.assertIn('stroke-width="1.2"', svg, "constellation lines stay hairline")
         self.assertIn("<path", svg, "the constellation needs connecting lines")
         self.assertIn("<circle", svg, "the constellation needs nodes")
-        self.assertIn("#00E5FF", svg)
+        self.assertIn("#F0DFA8", svg, "nodes carry the pale bookmark gold")
         self.assertIn("#FFFFFF", svg)
 
     def test_the_favicon_is_the_only_icon_reference(self):
