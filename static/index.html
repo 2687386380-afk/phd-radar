@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grad &amp; PhD Radar · 美研与读博导师/项目情报站</title>
+  <meta name="description" content="中国计算机本科生申请海外硕士与博士的院校、导师与前沿论文情报站">
+  <!-- 紫青星群雷达图标：#7C3AED 圆角底 + 2px 粗黑描边 + 亮青/白星群连线节点，base64 内联 SVG，零外部请求 -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIj48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMzAiIGhlaWdodD0iMzAiIHJ4PSI4IiBmaWxsPSIjN0MzQUVEIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iMiIvPjxwYXRoIGQ9Ik05IDIxIEwxNiA5IEwyMyAxOCBaIiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iMS42IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMTYiIGN5PSI5IiByPSIzLjQiIGZpbGw9IiNGRkZGRkYiIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSI5IiBjeT0iMjEiIHI9IjIuNiIgZmlsbD0iIzAwRTVGRiIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjEuMiIvPjxjaXJjbGUgY3g9IjIzIiBjeT0iMTgiIHI9IjIuMiIgZmlsbD0iIzAwRTVGRiIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjEuMiIvPjwvc3ZnPg==">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap masthead__inner">
+      <div class="brand">
+        <span class="brand__badge">RADAR</span>
+        <div>
+          <h1 class="brand__title" id="app-title">Grad &amp; PhD Radar</h1>
+          <p class="brand__subtitle" id="app-subtitle">美研与读博导师/项目情报站</p>
+        </div>
+      </div>
+      <div class="masthead__actions">
+        <button type="button" class="btn" id="help-open" data-i18n="help_open">? 说明 &amp; 反馈</button>
+        <button type="button" class="btn btn--mint" id="theme-toggle" data-i18n="theme_toggle">切换主题</button>
+        <button type="button" class="btn" id="lang-toggle" data-i18n="lang_toggle">EN / 中文</button>
+        <a class="btn btn--primary" id="export-link" href="/api/export.md" data-i18n="export_md">导出 Markdown</a>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="主导航">
+    <div class="wrap tabs__inner" role="tablist">
+      <button type="button" class="tab" id="tab-schools" role="tab" aria-selected="true" aria-controls="panel-schools" data-tab="schools" data-i18n="tab_schools">院校与项目</button>
+      <button type="button" class="tab" id="tab-faculty" role="tab" aria-selected="false" aria-controls="panel-faculty" data-tab="faculty" data-i18n="tab_faculty">导师雷达</button>
+      <button type="button" class="tab" id="tab-arxiv" role="tab" aria-selected="false" aria-controls="panel-arxiv" data-tab="arxiv" data-i18n="tab_arxiv">arXiv 前沿</button>
+      <button type="button" class="tab" id="tab-mine" role="tab" aria-selected="false" aria-controls="panel-mine" data-tab="mine" data-i18n="tab_mine">我的申请</button>
+    </div>
+  </nav>
+
+  <main>
+    <!-- ------------------------------------------------ schools -->
+    <section class="panel is-active" id="panel-schools" role="tabpanel" aria-labelledby="tab-schools">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="schools_title">院校与项目矩阵</h2>
+            <p data-i18n="schools_desc">17 所目标院校的官方招生入口、CS/AI 系主页与学制标签。链接均为官方公开页面，请以官网为准。</p>
+          </div>
+          <div class="chip chip--lemon" id="schools-count">0</div>
+        </div>
+
+        <section class="fit" id="fit-panel">
+          <div class="fit__head">
+            <button type="button" class="btn btn--lemon" id="fit-toggle" aria-expanded="false" aria-controls="fit-body" data-i18n="fit_toggle">我的选校权重调节器</button>
+            <span class="chip chip--cobalt" id="fit-summary">—</span>
+          </div>
+          <div class="fit__body" id="fit-body" hidden>
+            <p class="fit__hint" data-i18n="fit_hint">拖动滑块，院校卡片按你的偏好实时重排。匹配分只由本站已收录的结构标签（学制、学位、偏研究 / 适合实习、方向标签、地区）计算，不含任何排名、录取率或学术指标。</p>
+            <div class="fit__sliders">
+              <div class="field fit__slider">
+                <label for="fit-two_year" id="fit-label-two_year"></label>
+                <input type="range" id="fit-two_year" min="0" max="100" step="5" value="50">
+                <output class="fit__value" id="fit-value-two_year" for="fit-two_year">50</output>
+                <p class="fit__axis-hint" id="fit-hint-two_year"></p>
+              </div>
+              <div class="field fit__slider">
+                <label for="fit-phd_research" id="fit-label-phd_research"></label>
+                <input type="range" id="fit-phd_research" min="0" max="100" step="5" value="50">
+                <output class="fit__value" id="fit-value-phd_research" for="fit-phd_research">50</output>
+                <p class="fit__axis-hint" id="fit-hint-phd_research"></p>
+              </div>
+              <div class="field fit__slider">
+                <label for="fit-ai_ml" id="fit-label-ai_ml"></label>
+                <input type="range" id="fit-ai_ml" min="0" max="100" step="5" value="50">
+                <output class="fit__value" id="fit-value-ai_ml" for="fit-ai_ml">50</output>
+                <p class="fit__axis-hint" id="fit-hint-ai_ml"></p>
+              </div>
+              <div class="field fit__slider">
+                <label for="fit-systems" id="fit-label-systems"></label>
+                <input type="range" id="fit-systems" min="0" max="100" step="5" value="50">
+                <output class="fit__value" id="fit-value-systems" for="fit-systems">50</output>
+                <p class="fit__axis-hint" id="fit-hint-systems"></p>
+              </div>
+              <div class="field fit__slider">
+                <label for="fit-region" id="fit-label-region"></label>
+                <input type="range" id="fit-region" min="0" max="100" step="5" value="50">
+                <output class="fit__value" id="fit-value-region" for="fit-region">50</output>
+                <p class="fit__axis-hint" id="fit-hint-region"></p>
+              </div>
+            </div>
+            <div class="row">
+              <button type="button" class="btn btn--small" id="fit-reset" data-i18n="fit_reset">重置权重</button>
+              <span class="paper__meta" data-i18n="fit_formula">匹配分 = Σ(权重 × 维度分) ÷ Σ权重；地区滑块居中表示不考虑地区。</span>
+            </div>
+            <div class="fit__compare" id="fit-compare"></div>
+          </div>
+        </section>
+
+        <div class="filters">
+          <div class="field">
+            <label for="filter-track" data-i18n="filter_track">方向</label>
+            <select id="filter-track"></select>
+          </div>
+          <div class="field">
+            <label for="filter-degree" data-i18n="filter_degree">学位</label>
+            <select id="filter-degree"></select>
+          </div>
+          <div class="field">
+            <label for="filter-region" data-i18n="filter_region">地区</label>
+            <select id="filter-region"></select>
+          </div>
+          <div class="field">
+            <label for="filter-search" data-i18n="filter_search">关键词</label>
+            <input type="search" id="filter-search" placeholder="Stanford / MEng / systems">
+          </div>
+          <div class="field">
+            <label class="checkbox" for="filter-bookmarked">
+              <input type="checkbox" id="filter-bookmarked">
+              <span data-i18n="filter_bookmarked">只看收藏</span>
+            </label>
+          </div>
+          <div class="field">
+            <button type="button" class="btn btn--small" id="filter-reset" data-i18n="filter_reset">重置筛选</button>
+          </div>
+        </div>
+
+        <div class="grid" id="schools-list"></div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------ faculty -->
+    <section class="panel" id="panel-faculty" role="tabpanel" aria-labelledby="tab-faculty">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="faculty_title">导师实时学术雷达</h2>
+            <p data-i18n="faculty_desc">输入导师英文名，实时从 OpenAlex 拉取机构、论文数、引用数、h-index、代表作与高频合作者。所有数字均为实时抓取，不含任何本地编造数据。</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="searchbar">
+            <div class="field">
+              <label for="faculty-name" data-i18n="faculty_name_label">导师英文名</label>
+              <input type="search" id="faculty-name" placeholder="Fei-Fei Li" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="faculty-institution" data-i18n="faculty_institution_label">机构提示（可选，用于消歧）</label>
+              <input type="search" id="faculty-institution" placeholder="Stanford University" autocomplete="off">
+            </div>
+            <button type="button" class="btn btn--primary" id="faculty-search-btn" data-i18n="faculty_search">实时查询</button>
+            <button type="button" class="btn btn--lemon" id="faculty-refresh-btn" data-i18n="faculty_refresh">强制刷新</button>
+          </div>
+          <div class="row" id="faculty-examples"></div>
+        </div>
+
+        <div class="status" id="faculty-status" hidden></div>
+        <div id="faculty-result"></div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------ arxiv -->
+    <section class="panel" id="panel-arxiv" role="tabpanel" aria-labelledby="tab-arxiv">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="arxiv_title">前沿方向论文追踪</h2>
+            <p data-i18n="arxiv_desc">按方向实时拉取 arXiv 最新提交论文，可一键收藏到申请阅读清单。</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="searchbar">
+            <div class="field">
+              <label for="arxiv-feed" data-i18n="arxiv_feed_label">方向</label>
+              <select id="arxiv-feed"></select>
+            </div>
+            <button type="button" class="btn btn--primary" id="arxiv-refresh-btn" data-i18n="arxiv_refresh">拉取最新</button>
+          </div>
+        </div>
+
+        <div class="status" id="arxiv-status" hidden></div>
+        <div class="stack" id="arxiv-list"></div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------ mine -->
+    <section class="panel" id="panel-mine" role="tabpanel" aria-labelledby="tab-mine">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="mine_title">我的申请清单</h2>
+            <p data-i18n="mine_desc">目标导师库、风评笔记、代表论文笔记、阅读清单与收藏项目，全部保存在本机 SQLite。</p>
+          </div>
+          <div class="row">
+            <div class="chip chip--mint" id="mine-stats">0</div>
+            <button type="button" class="btn btn--small" id="mine-refresh-btn" data-i18n="mine_refresh">刷新</button>
+            <button type="button" class="btn btn--primary btn--small" id="mine-export-btn" data-i18n="export_md">导出 Markdown</button>
+            <button type="button" class="btn btn--small btn--mint" id="mine-backup-btn" data-i18n="backup_export">导出 JSON 备份</button>
+            <button type="button" class="btn btn--small btn--lemon" id="mine-restore-btn" data-i18n="backup_import">导入 JSON 恢复</button>
+            <input type="file" id="backup-file" accept="application/json,.json" hidden>
+          </div>
+        </div>
+
+        <h3 class="subhead" data-i18n="mine_targets">目标导师</h3>
+        <div class="stack" id="mine-targets"></div>
+
+        <h3 class="subhead" data-i18n="mine_reading">阅读清单</h3>
+        <div class="stack" id="mine-reading"></div>
+
+        <h3 class="subhead" data-i18n="mine_programs">收藏项目</h3>
+        <div class="stack" id="mine-programs"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <h3 data-i18n="footer_title">数据来源与局限</h3>
+      <ul id="footer-sources"></ul>
+      <p data-i18n="footer_disclaimer">本工具不提供任何编造的论文、引用数、导师风评或录取数据。学术指标来自 OpenAlex 实时抓取，可能与学者本人主页或 Google Scholar 存在差异，请以官方页面为准。</p>
+    </div>
+  </footer>
+
+  <div class="modal" id="draft-modal" role="dialog" aria-modal="true" aria-labelledby="draft-modal-title" hidden>
+    <div class="modal__panel">
+      <div class="modal__head">
+        <h3 class="modal__title" id="draft-modal-title">套磁草稿骨架</h3>
+        <button type="button" class="btn btn--small" id="draft-close" data-i18n="draft_close">关闭</button>
+      </div>
+      <p class="modal__warn" id="draft-warning" data-i18n="draft_warning">所有方括号内容都是占位符，必须由你本人如实填写。</p>
+      <h4 class="subhead" data-i18n="draft_email_title">套磁邮件骨架（英文）</h4>
+      <textarea class="draft-box" id="draft-email" spellcheck="false" aria-labelledby="draft-modal-title"></textarea>
+      <div class="row">
+        <button type="button" class="btn btn--small btn--primary" id="draft-copy-email" data-i18n="draft_copy">一键复制</button>
+      </div>
+      <h4 class="subhead" data-i18n="draft_outline_title">论文阅读提纲</h4>
+      <textarea class="draft-box" id="draft-outline" spellcheck="false" aria-labelledby="draft-modal-title"></textarea>
+      <div class="row">
+        <button type="button" class="btn btn--small btn--primary" id="draft-copy-outline" data-i18n="draft_copy">一键复制</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-modal-title" hidden>
+    <div class="modal__panel">
+      <div class="modal__head">
+        <h3 class="modal__title" id="help-modal-title" data-i18n="help_title">使用说明 &amp; 反馈</h3>
+        <button type="button" class="btn btn--small" id="help-close" data-i18n="help_close">关闭</button>
+      </div>
+      <div id="help-body"></div>
+    </div>
+  </div>
+
+  <div class="toast-host" id="toast-host" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
